@@ -32,9 +32,12 @@ def create_app(config_class=Config):
     # Register blueprints
     from routes.auth_routes import auth_bp
     from routes.entry_routes import entry_bp
+    from routes.frontend_routes import frontend_bp
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(entry_bp, url_prefix="/entries")
+    # Flat routes (/signup, /login, /me) for the provided React JWT client
+    app.register_blueprint(frontend_bp)
 
     return app
 
