@@ -1,0 +1,77 @@
+"""
+routes/auth_routes.py
+---------------------
+Authentication endpoints using Flask-JWT-Extended.
+
+Endpoints:
+    POST /auth/register  — create a new account
+    POST /auth/login     — exchange credentials for a JWT access token
+    GET  /auth/me        — return the current user's profile (requires JWT)
+    DELETE /auth/logout  — client-side token discard; server confirms
+
+JWT tokens are stateless — the client stores the token and sends it in the
+Authorization header as: Bearer <token>
+"""
+
+from flask import Blueprint, request, jsonify
+from flask_jwt_extended import (
+    create_access_token,
+    jwt_required,
+    get_jwt_identity,
+)
+
+from models import db, User
+
+auth_bp = Blueprint("auth", __name__)
+
+
+@auth_bp.route("/register", methods=["POST"])
+def register():
+    """
+    Register a new user.
+
+    Expected JSON body:
+        {
+            "username": "alice",
+            "email": "alice@example.com",
+            "password": "securepassword"
+        }
+
+    Returns 201 with the new user object and a JWT on success.
+    Returns 400 if required fields are missing or the email/username is taken.
+    """
+    data = request.get_json()
+
+    # Validate that all required fields are present
+    missing = [f for f in ("username", "email", "password") if not data.get(f)]
+    if missing:
+        return jsonify({"error": f"Missing required fields: {', '.join(missing)}"}), 400
+
+    username = data["username"].strip()
+    email = data["email"].strip().lower()
+    password = data["password"]
+
+    # Enforce minimum password length
+    if len(password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters."}), 400
+
+    # Check for duplicate email or username
+    if User.query.filter_by(email=email).first():
+        return jsonify({"error": "An account with that email already exists."}), 400
+    if User.query.filter_by(username=username).first():
+        return jsonify({"error": "That username is already taken."}), 400
+
+    # Create the user — the password setter hashes automatically via bcrypt
+    user = User(username=username, email=email)
+    user.password = password
+
+    db.session.add(user)
+    db.session.commit()
+
+    # Issue a JWT so the user is immediately logged in after registering
+    access_token = create_access_token(identity=str(user.id))
+
+    return (
+        jsonify({"user": user.to_dict(), "access_token": access_token}),
+        201,
+    )
