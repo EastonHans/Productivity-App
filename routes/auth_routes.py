@@ -109,3 +109,40 @@ def login():
     access_token = create_access_token(identity=str(user.id))
 
     return jsonify({"user": user.to_dict(), "access_token": access_token}), 200
+
+
+@auth_bp.route("/me", methods=["GET"])
+@jwt_required()
+def me():
+    """
+    Return the profile of the currently authenticated user.
+
+    Requires: Authorization: Bearer <token>
+
+    Returns 200 with the user object.
+    Returns 401 if the token is missing or invalid (handled by Flask-JWT-Extended).
+    Returns 404 if the user no longer exists (e.g., deleted after token was issued).
+    """
+    user_id = int(get_jwt_identity())
+    user = db.session.get(User, user_id)
+
+    if not user:
+        return jsonify({"error": "User not found."}), 404
+
+    return jsonify({"user": user.to_dict()}), 200
+
+
+@auth_bp.route("/logout", methods=["DELETE"])
+@jwt_required()
+def logout():
+    """
+    Log out the current user.
+
+    JWTs are stateless — the server cannot invalidate them without a block-list.
+    The client is responsible for discarding the token from storage.
+    This endpoint confirms the request and can be extended with a token
+    block-list (e.g., Redis) if server-side invalidation is required later.
+
+    Returns 200 with a confirmation message.
+    """
+    return jsonify({"message": "Logged out successfully. Please discard your token."}), 200
