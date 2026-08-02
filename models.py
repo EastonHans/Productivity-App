@@ -4,8 +4,10 @@ models.py
 SQLAlchemy ORM models for the Productivity API.
 
 Models:
-    User        — stores credentials and owns journal entries.
+    User         — stores credentials and owns journal entries.
+                   Passwords are hashed with bcrypt via the `password` setter.
     JournalEntry — the user-owned resource (title, content, mood).
+                   Cascades: deleting a User removes all their entries.
 """
 
 from datetime import datetime, timezone

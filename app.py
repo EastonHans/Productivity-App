@@ -3,8 +3,13 @@ app.py
 ------
 Application factory and entry point for the Productivity API.
 
-Creates the Flask app, wires up extensions, registers blueprints/resources,
-and configures Flask-Migrate for database migrations.
+Run with:
+    flask run         (development)
+    python app.py     (direct execution)
+
+Creates the Flask app, wires up extensions (SQLAlchemy, Bcrypt, Migrate, JWT),
+registers the auth and entries blueprints, and delegates all route definitions
+to the routes/ package for clear separation of concerns.
 """
 
 from flask import Flask
