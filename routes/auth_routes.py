@@ -51,9 +51,11 @@ def register():
     email = data["email"].strip().lower()
     password = data["password"]
 
-    # Enforce minimum password length
+    # Enforce minimum password length and basic email format
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
+    if "@" not in email or "." not in email.split("@")[-1]:
+        return jsonify({"error": "Please provide a valid email address."}), 400
 
     # Check for duplicate email or username
     if User.query.filter_by(email=email).first():

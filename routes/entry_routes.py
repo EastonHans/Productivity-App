@@ -7,6 +7,12 @@ All routes require a valid JWT (Authorization: Bearer <token>).
 Every query is scoped to the authenticated user — users cannot read,
 modify, or delete entries belonging to anyone else.
 
+Security model:
+    - Missing/invalid JWT           → 401 (handled by @jwt_required decorator)
+    - Valid JWT but wrong owner     → 403 (checked explicitly in each handler)
+    - Entry not found               → 404
+    - Missing required fields       → 400
+
 Endpoints:
     GET    /entries          — list the current user's entries (paginated)
     POST   /entries          — create a new entry
@@ -28,6 +34,19 @@ def _get_current_user_id() -> int:
     return int(get_jwt_identity())
 
 
+def _check_ownership(entry: JournalEntry, user_id: int):
+    """
+    Return a 403 response tuple if *entry* does not belong to *user_id*,
+    otherwise return None.
+
+    Centralising this check ensures consistent error messages and makes
+    it easy to extend (e.g., admin override) in the future.
+    """
+    if entry.user_id != user_id:
+        return jsonify({"error": "You do not have permission to access this entry."}), 403
+    return None
+
+
 # --------------------------------------------------------------------------- #
 # GET /entries  — paginated list
 # --------------------------------------------------------------------------- #
@@ -42,12 +61,9 @@ def get_entries():
     Query params:
         page     (int, default 1)   — page number (1-indexed)
         per_page (int, default 10)  — entries per page (max 50)
-
-    Returns 200 with pagination metadata and the entries array.
     """
     user_id = _get_current_user_id()
 
-    # Parse and clamp pagination params to prevent abuse
     try:
         page = max(1, int(request.args.get("page", 1)))
         per_page = min(50, max(1, int(request.args.get("per_page", 10))))
@@ -81,14 +97,9 @@ def create_entry():
     Create a new journal entry for the authenticated user.
 
     Expected JSON body:
-        {
-            "title":   "Morning thoughts",
-            "content": "Today I ...",
-            "mood":    "calm"          // optional
-        }
+        { "title": "...", "content": "...", "mood": "calm" }
 
-    Returns 201 with the created entry on success.
-    Returns 400 if required fields are missing.
+    mood is optional. Returns 201 with the created entry.
     """
     user_id = _get_current_user_id()
     data = request.get_json()
@@ -111,49 +122,38 @@ def create_entry():
 
 
 # --------------------------------------------------------------------------- #
-# GET /entries/<id>  — single entry read
+# GET /entries/<id>  — single entry
 # --------------------------------------------------------------------------- #
 
 @entry_bp.route("/<int:entry_id>", methods=["GET"])
 @jwt_required()
 def get_entry(entry_id):
-    """
-    Fetch a single journal entry by its ID.
-
-    Returns 200 with the entry on success.
-    Returns 403 if the entry belongs to a different user.
-    Returns 404 if the entry does not exist.
-    """
+    """Fetch a single journal entry by ID. Returns 403 if not the owner."""
     user_id = _get_current_user_id()
     entry = db.session.get(JournalEntry, entry_id)
 
     if not entry:
         return jsonify({"error": "Entry not found."}), 404
 
-    # Ownership check — prevent users from reading each other's entries
-    if entry.user_id != user_id:
-        return jsonify({"error": "You do not have permission to view this entry."}), 403
+    denied = _check_ownership(entry, user_id)
+    if denied:
+        return denied
 
     return jsonify({"entry": entry.to_dict()}), 200
 
 
 # --------------------------------------------------------------------------- #
-# PATCH /entries/<id>  — update
+# PATCH /entries/<id>  — partial update
 # --------------------------------------------------------------------------- #
 
 @entry_bp.route("/<int:entry_id>", methods=["PATCH"])
 @jwt_required()
 def update_entry(entry_id):
     """
-    Partially update an existing journal entry.
+    Partially update a journal entry.
 
-    Only the fields included in the request body will be updated.
-    Accepted fields: title, content, mood.
-
-    Returns 200 with the updated entry on success.
-    Returns 400 if no valid fields are provided or a required field is empty.
-    Returns 403 if the entry belongs to a different user.
-    Returns 404 if the entry does not exist.
+    Only fields present in the request body are updated.
+    Accepted: title, content, mood.
     """
     user_id = _get_current_user_id()
     entry = db.session.get(JournalEntry, entry_id)
@@ -161,8 +161,9 @@ def update_entry(entry_id):
     if not entry:
         return jsonify({"error": "Entry not found."}), 404
 
-    if entry.user_id != user_id:
-        return jsonify({"error": "You do not have permission to edit this entry."}), 403
+    denied = _check_ownership(entry, user_id)
+    if denied:
+        return denied
 
     data = request.get_json()
     updated = False
@@ -182,7 +183,6 @@ def update_entry(entry_id):
         updated = True
 
     if "mood" in data:
-        # Sending mood: null or mood: "" clears the field
         entry.mood = data["mood"].strip() if data["mood"] else None
         updated = True
 
@@ -200,21 +200,16 @@ def update_entry(entry_id):
 @entry_bp.route("/<int:entry_id>", methods=["DELETE"])
 @jwt_required()
 def delete_entry(entry_id):
-    """
-    Permanently delete a journal entry.
-
-    Returns 200 with a confirmation message on success.
-    Returns 403 if the entry belongs to a different user.
-    Returns 404 if the entry does not exist.
-    """
+    """Permanently delete a journal entry. Returns 403 if not the owner."""
     user_id = _get_current_user_id()
     entry = db.session.get(JournalEntry, entry_id)
 
     if not entry:
         return jsonify({"error": "Entry not found."}), 404
 
-    if entry.user_id != user_id:
-        return jsonify({"error": "You do not have permission to delete this entry."}), 403
+    denied = _check_ownership(entry, user_id)
+    if denied:
+        return denied
 
     db.session.delete(entry)
     db.session.commit()
