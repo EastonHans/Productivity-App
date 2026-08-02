@@ -1,16 +1,12 @@
 """
 routes/auth_routes.py
 ---------------------
-Authentication endpoints using Flask-JWT-Extended.
+Auth endpoints using Flask-JWT-Extended.
 
-Endpoints:
-    POST /auth/register  — create a new account
-    POST /auth/login     — exchange credentials for a JWT access token
-    GET  /auth/me        — return the current user's profile (requires JWT)
-    DELETE /auth/logout  — client-side token discard; server confirms
-
-JWT tokens are stateless — the client stores the token and sends it in the
-Authorization header as: Bearer <token>
+POST   /auth/register  - create a new account
+POST   /auth/login     - log in and get a JWT token
+GET    /auth/me        - get the current user's profile (JWT required)
+DELETE /auth/logout    - confirm logout (client should discard the token)
 """
 
 from flask import Blueprint, request, jsonify
@@ -28,21 +24,20 @@ auth_bp = Blueprint("auth", __name__)
 @auth_bp.route("/register", methods=["POST"])
 def register():
     """
-    Register a new user.
+    Create a new user account.
 
-    Expected JSON body:
+    Expected body:
         {
             "username": "alice",
             "email": "alice@example.com",
             "password": "securepassword"
         }
 
-    Returns 201 with the new user object and a JWT on success.
-    Returns 400 if required fields are missing or the email/username is taken.
+    Returns 201 with the user and a JWT token.
+    Returns 400 if fields are missing, the password is too short, or the email/username is taken.
     """
     data = request.get_json()
 
-    # Validate that all required fields are present
     missing = [f for f in ("username", "email", "password") if not data.get(f)]
     if missing:
         return jsonify({"error": f"Missing required fields: {', '.join(missing)}"}), 400
@@ -51,32 +46,26 @@ def register():
     email = data["email"].strip().lower()
     password = data["password"]
 
-    # Enforce minimum password length and basic email format
     if len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters."}), 400
     if "@" not in email or "." not in email.split("@")[-1]:
         return jsonify({"error": "Please provide a valid email address."}), 400
 
-    # Check for duplicate email or username
     if User.query.filter_by(email=email).first():
         return jsonify({"error": "An account with that email already exists."}), 400
     if User.query.filter_by(username=username).first():
         return jsonify({"error": "That username is already taken."}), 400
 
-    # Create the user — the password setter hashes automatically via bcrypt
     user = User(username=username, email=email)
-    user.password = password
+    user.password = password  # triggers the bcrypt setter in models.py
 
     db.session.add(user)
     db.session.commit()
 
-    # Issue a JWT so the user is immediately logged in after registering
+    # Log the user in immediately after registering
     access_token = create_access_token(identity=str(user.id))
 
-    return (
-        jsonify({"user": user.to_dict(), "access_token": access_token}),
-        201,
-    )
+    return jsonify({"user": user.to_dict(), "access_token": access_token}), 201
 
 
 @auth_bp.route("/login", methods=["POST"])
@@ -84,15 +73,16 @@ def login():
     """
     Log in with email and password.
 
-    Expected JSON body:
+    Expected body:
         {
             "email": "alice@example.com",
             "password": "securepassword"
         }
 
-    Returns 200 with the user object and a JWT on success.
+    Returns 200 with the user and a JWT token.
     Returns 400 if fields are missing.
-    Returns 401 if credentials are invalid (deliberately vague to prevent enumeration).
+    Returns 401 if the credentials are wrong. The error message is kept generic
+    on purpose so an attacker can't tell whether the email exists.
     """
     data = request.get_json()
 
@@ -103,7 +93,6 @@ def login():
     email = data["email"].strip().lower()
     password = data["password"]
 
-    # Use a generic error to avoid leaking whether the email exists in the system
     user = User.query.filter_by(email=email).first()
     if not user or not user.check_password(password):
         return jsonify({"error": "Invalid email or password."}), 401
@@ -117,13 +106,12 @@ def login():
 @jwt_required()
 def me():
     """
-    Return the profile of the currently authenticated user.
+    Get the profile of the currently logged-in user.
 
     Requires: Authorization: Bearer <token>
 
-    Returns 200 with the user object.
-    Returns 401 if the token is missing or invalid (handled by Flask-JWT-Extended).
-    Returns 404 if the user no longer exists (e.g., deleted after token was issued).
+    Returns 200 with the user profile.
+    Returns 404 if the user was deleted after the token was issued.
     """
     user_id = int(get_jwt_identity())
     user = db.session.get(User, user_id)
@@ -138,13 +126,12 @@ def me():
 @jwt_required()
 def logout():
     """
-    Log out the current user.
+    Log out.
 
-    JWTs are stateless — the server cannot invalidate them without a block-list.
-    The client is responsible for discarding the token from storage.
-    This endpoint confirms the request and can be extended with a token
-    block-list (e.g., Redis) if server-side invalidation is required later.
+    JWTs are stateless so the server can't invalidate them. The client
+    needs to delete the token on its end. This endpoint just confirms
+    the request went through.
 
-    Returns 200 with a confirmation message.
+    Returns 200.
     """
     return jsonify({"message": "Logged out successfully. Please discard your token."}), 200

@@ -1,15 +1,11 @@
 """
 app.py
 ------
-Application factory and entry point for the Productivity API.
+Entry point for the Productivity API.
 
 Run with:
-    flask run         (development)
-    python app.py     (direct execution)
-
-Creates the Flask app, wires up extensions (SQLAlchemy, Bcrypt, Migrate, JWT),
-registers the auth and entries blueprints, and delegates all route definitions
-to the routes/ package for clear separation of concerns.
+    flask run
+    python app.py
 """
 
 from flask import Flask
@@ -22,25 +18,18 @@ from models import db, bcrypt
 
 def create_app(config_class=Config):
     """
-    Application factory.
-
-    Accepts an optional config object so tests can pass in a test config
-    without modifying global state.
+    App factory. Accepts an optional config so tests can swap it out.
     """
     app = Flask(__name__)
     app.config.from_object(config_class)
 
-    # ------------------------------------------------------------------ #
-    # Initialise extensions with the app instance
-    # ------------------------------------------------------------------ #
+    # Set up extensions
     db.init_app(app)
     bcrypt.init_app(app)
     Migrate(app, db)
     JWTManager(app)
 
-    # ------------------------------------------------------------------ #
-    # Register route blueprints
-    # ------------------------------------------------------------------ #
+    # Register blueprints
     from routes.auth_routes import auth_bp
     from routes.entry_routes import entry_bp
 
@@ -50,7 +39,6 @@ def create_app(config_class=Config):
     return app
 
 
-# Create the application instance used by Flask CLI and direct execution
 app = create_app()
 
 if __name__ == "__main__":

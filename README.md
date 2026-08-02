@@ -1,20 +1,18 @@
-# Productivity App — Journal API
+# Productivity App - Journal API
 
-A secure, RESTful Flask backend for a personal journaling productivity tool.  
-Users can register, log in, and manage their own private journal entries.  
-All data is user-scoped — no user can view or modify another user's entries.
+A Flask backend for a personal journaling app. Users can sign up, log in, and write journal entries that only they can see. Nobody can read, edit, or delete another person's entries.
 
 ---
 
 ## Tech Stack
 
-| Layer        | Technology                                  |
-|--------------|---------------------------------------------|
-| Framework    | Flask 3.0 + Flask-RESTful                   |
-| Database     | SQLite (via SQLAlchemy 2.0 + Flask-Migrate) |
-| Auth         | JWT (Flask-JWT-Extended)                    |
-| Passwords    | bcrypt (Flask-Bcrypt)                       |
-| Seed data    | Faker                                       |
+| Layer     | Technology                                  |
+|-----------|---------------------------------------------|
+| Framework | Flask 3.0 + Flask-RESTful                   |
+| Database  | SQLite via SQLAlchemy 2.0 + Flask-Migrate   |
+| Auth      | JWT via Flask-JWT-Extended                  |
+| Passwords | bcrypt via Flask-Bcrypt                     |
+| Seed data | Faker                                       |
 
 ---
 
@@ -22,18 +20,20 @@ All data is user-scoped — no user can view or modify another user's entries.
 
 ```
 productivity-app/
-├── app.py              # Application factory and entry point
-├── config.py           # Configuration loaded from .env
-├── models.py           # SQLAlchemy ORM models (User, JournalEntry)
-├── seed.py             # Database seeder
+├── app.py              # app factory, extension setup, blueprint registration
+├── config.py           # config pulled from .env
+├── models.py           # User and JournalEntry models
+├── seed.py             # populates the database with test data
 ├── routes/
 │   ├── __init__.py
 │   ├── auth_routes.py  # /auth endpoints
 │   └── entry_routes.py # /entries endpoints
-├── migrations/         # Flask-Migrate / Alembic migration files
-├── .env                # Environment variables (do NOT commit this)
+├── migrations/         # Alembic migration files
+├── .env                # your local env vars (do NOT commit this)
+├── .env.example        # template for .env
 ├── .gitignore
 ├── Pipfile
+├── requirements.txt
 └── README.md
 ```
 
@@ -41,9 +41,7 @@ productivity-app/
 
 ## Installation
 
-### Prerequisites
-- Python 3.10+ (tested on 3.13)
-- pip (or pipenv if preferred)
+**Requirements:** Python 3.10 or newer (tested on 3.13)
 
 ### 1. Clone the repo
 
@@ -52,7 +50,7 @@ git clone git@github.com:EastonHans/Productivity-App.git
 cd Productivity-App
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create a virtual environment
 
 ```bash
 python -m venv venv
@@ -67,8 +65,7 @@ venv\Scripts\activate
 ### 3. Install dependencies
 
 ```bash
-pip install flask flask-sqlalchemy flask-migrate flask-restful flask-bcrypt \
-            flask-jwt-extended sqlalchemy alembic python-dotenv faker
+pip install -r requirements.txt
 ```
 
 Or with pipenv:
@@ -78,37 +75,43 @@ pipenv install
 pipenv shell
 ```
 
-### 4. Configure environment variables
+### 4. Set up environment variables
 
-Copy `.env` and update the secret keys before running:
+Copy the example file and fill in your values:
+
+```bash
+cp .env.example .env
+```
+
+Your `.env` should look like this:
 
 ```
 FLASK_APP=app.py
 FLASK_ENV=development
 FLASK_DEBUG=1
-SECRET_KEY=your-secret-key-here
-JWT_SECRET_KEY=your-jwt-secret-here
+SECRET_KEY=pick-something-random
+JWT_SECRET_KEY=pick-something-different-and-random
 DATABASE_URL=sqlite:///productivity.db
 ```
 
-### 5. Apply database migrations
+### 5. Run the migrations
 
 ```bash
 flask db upgrade
 ```
 
-### 6. Seed the database (optional)
-
-Populates 3 users and 15 sample journal entries:
+### 6. Seed the database (optional but useful for testing)
 
 ```bash
 python seed.py
 ```
 
-Seeded test accounts (password for all: `password123`):
+This creates 3 users and 15 journal entries. All passwords are `password123`.
+
+Test accounts:
 - `alice@example.com`
 - `bob@example.com`
-- _(one randomly generated user)_
+- one randomly generated account
 
 ---
 
@@ -118,24 +121,23 @@ Seeded test accounts (password for all: `password123`):
 flask run
 ```
 
-The API will be available at `http://127.0.0.1:5000`.
+API runs at `http://127.0.0.1:5000`.
 
 ---
 
 ## API Endpoints
 
-### Auth — `/auth`
+### Auth - `/auth`
 
-| Method | Endpoint         | Auth required | Description                                      |
-|--------|------------------|---------------|--------------------------------------------------|
-| POST   | `/auth/register` | No            | Create a new account; returns user + JWT token   |
-| POST   | `/auth/login`    | No            | Log in with email + password; returns JWT token  |
-| GET    | `/auth/me`       | Yes (JWT)     | Return the current user's profile                |
-| DELETE | `/auth/logout`   | Yes (JWT)     | Confirm logout (client must discard the token)   |
+| Method | Endpoint         | Auth? | What it does                              |
+|--------|------------------|-------|-------------------------------------------|
+| POST   | `/auth/register` | No    | Create an account, get back a JWT token   |
+| POST   | `/auth/login`    | No    | Log in, get back a JWT token              |
+| GET    | `/auth/me`       | Yes   | Get the logged-in user's profile          |
+| DELETE | `/auth/logout`   | Yes   | Confirm logout (client discards the token)|
 
-#### Register — `POST /auth/register`
+#### Register - `POST /auth/register`
 
-Request body:
 ```json
 {
   "username": "alice",
@@ -144,7 +146,7 @@ Request body:
 }
 ```
 
-Response `201`:
+Returns `201`:
 ```json
 {
   "user": { "id": 1, "username": "alice", "email": "alice@example.com", "created_at": "..." },
@@ -152,9 +154,8 @@ Response `201`:
 }
 ```
 
-#### Login — `POST /auth/login`
+#### Login - `POST /auth/login`
 
-Request body:
 ```json
 {
   "email": "alice@example.com",
@@ -162,7 +163,7 @@ Request body:
 }
 ```
 
-Response `200`:
+Returns `200`:
 ```json
 {
   "user": { ... },
@@ -170,36 +171,37 @@ Response `200`:
 }
 ```
 
-All subsequent requests to protected endpoints require the header:
+Once you have a token, include it in all protected requests:
+
 ```
 Authorization: Bearer <access_token>
 ```
 
 ---
 
-### Journal Entries — `/entries`
+### Journal Entries - `/entries`
 
-All entry endpoints require a valid JWT.  
-Every query is automatically scoped to the authenticated user.
+All of these require a valid JWT. Queries are automatically filtered to the logged-in user's entries only.
 
-| Method | Endpoint              | Description                                         |
-|--------|-----------------------|-----------------------------------------------------|
-| GET    | `/entries`            | List all entries (paginated, newest first)          |
-| POST   | `/entries`            | Create a new entry                                  |
-| GET    | `/entries/<id>`       | Fetch a single entry by ID                          |
-| PATCH  | `/entries/<id>`       | Partially update an entry (title, content, mood)    |
-| DELETE | `/entries/<id>`       | Permanently delete an entry                         |
+| Method | Endpoint          | What it does                                      |
+|--------|-------------------|---------------------------------------------------|
+| GET    | `/entries`        | Get all your entries, paginated, newest first     |
+| POST   | `/entries`        | Create a new entry                                |
+| GET    | `/entries/<id>`   | Get a single entry                                |
+| PATCH  | `/entries/<id>`   | Update an entry (any combination of fields)       |
+| DELETE | `/entries/<id>`   | Delete an entry                                   |
 
-#### GET `/entries` — Paginated list
+#### GET `/entries` - list with pagination
 
-Query parameters:
-- `page` (integer, default `1`) — page number
-- `per_page` (integer, default `10`, max `50`) — items per page
+Query params:
+- `page` - which page to return (default: `1`)
+- `per_page` - how many per page, max 50 (default: `10`)
 
-Response `200`:
 ```json
 {
-  "entries": [ { "id": 1, "title": "...", "content": "...", "mood": "calm", "created_at": "...", "updated_at": "...", "user_id": 1 } ],
+  "entries": [
+    { "id": 1, "title": "...", "content": "...", "mood": "calm", "created_at": "...", "updated_at": "...", "user_id": 1 }
+  ],
   "total": 7,
   "page": 1,
   "per_page": 10,
@@ -207,9 +209,8 @@ Response `200`:
 }
 ```
 
-#### POST `/entries` — Create entry
+#### POST `/entries` - create
 
-Request body:
 ```json
 {
   "title": "Morning thoughts",
@@ -218,45 +219,46 @@ Request body:
 }
 ```
 
-`mood` is optional. Response `201` contains the created entry.
+`mood` is optional. Returns `201` with the new entry.
 
-#### PATCH `/entries/<id>` — Update entry
+#### PATCH `/entries/<id>` - update
 
-Send only the fields you want to change:
+Only send the fields you want to change:
+
 ```json
 {
   "mood": "calm"
 }
 ```
 
-Response `200` contains the updated entry.
+Returns `200` with the updated entry.
 
 #### DELETE `/entries/<id>`
 
-Response `200`:
+Returns `200`:
 ```json
 { "message": "Entry 5 deleted successfully." }
 ```
 
 ---
 
-## Security Notes
+## Security
 
-- Passwords are hashed with **bcrypt** and never stored in plain text.
-- JWTs are signed with a secret key; tokens expire after **1 hour**.
-- Every entry read/write/delete checks that `entry.user_id == current_user_id`; mismatches return **403 Forbidden**.
-- Unauthenticated requests to protected routes return **401 Unauthorized**.
-- Error messages for login are intentionally vague to prevent user enumeration.
+- Passwords are hashed with bcrypt, never stored as plain text.
+- JWT tokens expire after 1 hour.
+- Every route that touches an entry checks that the entry belongs to the logged-in user. Wrong user gets a `403`.
+- Requests without a token get `401`.
+- The login error message is kept vague on purpose so you can't tell whether an email exists or not.
 
 ---
 
-## HTTP Status Codes Reference
+## Status Codes
 
-| Code | Meaning                                  |
-|------|------------------------------------------|
-| 200  | OK                                       |
-| 201  | Created                                  |
-| 400  | Bad Request (missing / invalid fields)   |
-| 401  | Unauthorized (missing or invalid JWT)    |
-| 403  | Forbidden (authenticated but not owner)  |
-| 404  | Not Found                                |
+| Code | Meaning                              |
+|------|--------------------------------------|
+| 200  | OK                                   |
+| 201  | Created                              |
+| 400  | Bad request, missing or invalid data |
+| 401  | Not authenticated                    |
+| 403  | Authenticated but wrong user         |
+| 404  | Not found                            |
