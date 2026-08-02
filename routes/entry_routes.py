@@ -68,3 +68,70 @@ def get_entries():
         "per_page": pagination.per_page,
         "pages":    pagination.pages,
     }), 200
+
+
+# --------------------------------------------------------------------------- #
+# POST /entries  — create
+# --------------------------------------------------------------------------- #
+
+@entry_bp.route("", methods=["POST"])
+@jwt_required()
+def create_entry():
+    """
+    Create a new journal entry for the authenticated user.
+
+    Expected JSON body:
+        {
+            "title":   "Morning thoughts",
+            "content": "Today I ...",
+            "mood":    "calm"          // optional
+        }
+
+    Returns 201 with the created entry on success.
+    Returns 400 if required fields are missing.
+    """
+    user_id = _get_current_user_id()
+    data = request.get_json()
+
+    missing = [f for f in ("title", "content") if not data.get(f)]
+    if missing:
+        return jsonify({"error": f"Missing required fields: {', '.join(missing)}"}), 400
+
+    entry = JournalEntry(
+        title=data["title"].strip(),
+        content=data["content"].strip(),
+        mood=data.get("mood", "").strip() or None,
+        user_id=user_id,
+    )
+
+    db.session.add(entry)
+    db.session.commit()
+
+    return jsonify({"entry": entry.to_dict()}), 201
+
+
+# --------------------------------------------------------------------------- #
+# GET /entries/<id>  — single entry read
+# --------------------------------------------------------------------------- #
+
+@entry_bp.route("/<int:entry_id>", methods=["GET"])
+@jwt_required()
+def get_entry(entry_id):
+    """
+    Fetch a single journal entry by its ID.
+
+    Returns 200 with the entry on success.
+    Returns 403 if the entry belongs to a different user.
+    Returns 404 if the entry does not exist.
+    """
+    user_id = _get_current_user_id()
+    entry = db.session.get(JournalEntry, entry_id)
+
+    if not entry:
+        return jsonify({"error": "Entry not found."}), 404
+
+    # Ownership check — prevent users from reading each other's entries
+    if entry.user_id != user_id:
+        return jsonify({"error": "You do not have permission to view this entry."}), 403
+
+    return jsonify({"entry": entry.to_dict()}), 200
