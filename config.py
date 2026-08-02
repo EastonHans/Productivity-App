@@ -2,10 +2,12 @@
 config.py
 ---------
 Application configuration loaded from environment variables.
-All sensitive values (secret keys, DB URI) should live in .env, never in source control.
+All sensitive values (secret keys, DB URI) should live in .env — never in source control.
+Copy .env.example to .env and fill in your values before running the app.
 """
 
 import os
+from datetime import timedelta
 from dotenv import load_dotenv
 
 # Load variables from .env into the process environment
@@ -28,4 +30,4 @@ class Config:
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # JWT access token expiry — 1 hour
-    JWT_ACCESS_TOKEN_EXPIRES = 3600
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=1)
