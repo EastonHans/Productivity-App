@@ -75,3 +75,37 @@ def register():
         jsonify({"user": user.to_dict(), "access_token": access_token}),
         201,
     )
+
+
+@auth_bp.route("/login", methods=["POST"])
+def login():
+    """
+    Log in with email and password.
+
+    Expected JSON body:
+        {
+            "email": "alice@example.com",
+            "password": "securepassword"
+        }
+
+    Returns 200 with the user object and a JWT on success.
+    Returns 400 if fields are missing.
+    Returns 401 if credentials are invalid (deliberately vague to prevent enumeration).
+    """
+    data = request.get_json()
+
+    missing = [f for f in ("email", "password") if not data.get(f)]
+    if missing:
+        return jsonify({"error": f"Missing required fields: {', '.join(missing)}"}), 400
+
+    email = data["email"].strip().lower()
+    password = data["password"]
+
+    # Use a generic error to avoid leaking whether the email exists in the system
+    user = User.query.filter_by(email=email).first()
+    if not user or not user.check_password(password):
+        return jsonify({"error": "Invalid email or password."}), 401
+
+    access_token = create_access_token(identity=str(user.id))
+
+    return jsonify({"user": user.to_dict(), "access_token": access_token}), 200
